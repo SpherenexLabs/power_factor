@@ -4,6 +4,82 @@ import { getDatabase, ref, onValue } from 'firebase/database';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import './App.css';
 
+// Reusable components hoisted to top-level to avoid remounting on each render
+const PowerCard = React.memo(({ title, value, unit, icon, color, description }) => (
+  <div className={`power-card ${color}`}>
+    <div className="power-card-header">
+      <div className="power-icon">{icon}</div>
+      <div className="power-card-info">
+        <h3>{title}</h3>
+        <p className="power-description">{description}</p>
+      </div>
+    </div>
+    <div className="power-card-body">
+      <div className="power-value">
+        {value}
+        <span className="power-unit">{unit}</span>
+      </div>
+    </div>
+    <div className="power-card-wave"></div>
+  </div>
+));
+
+const MetricChart = React.memo(({ data, title, color, dataKey = 'value', unit = '' }) => {
+  const gradId = `grad-${String(color).replace('#', '')}`; // avoid '#'' in id for url(#...)
+  const latest = data && data.length > 0 ? data[data.length - 1].value : 0;
+  return (
+    <div className="metric-chart">
+      <div className="chart-header">
+        <h3>{title}</h3>
+        <span className="chart-current-value">
+          {Number(latest).toFixed(4)} {unit}
+        </span>
+      </div>
+      <ResponsiveContainer width="100%" height={180}>
+        <AreaChart data={data}>
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={color} stopOpacity={0.9} />
+              <stop offset="95%" stopColor={color} stopOpacity={0.1} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+          <XAxis
+            dataKey="time"
+            stroke="rgba(255,255,255,0.5)"
+            fontSize={9}
+            tick={{ fill: 'rgba(255,255,255,0.6)' }}
+          />
+          <YAxis
+            stroke="rgba(255,255,255,0.5)"
+            fontSize={9}
+            tick={{ fill: 'rgba(255,255,255,0.6)' }}
+            width={45}
+          />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'rgba(0,0,0,0.9)',
+              border: `1px solid ${color}`,
+              borderRadius: '8px',
+              color: '#fff',
+              fontSize: '12px',
+            }}
+            labelStyle={{ color: color }}
+          />
+          <Area
+            type="monotone"
+            dataKey={dataKey}
+            stroke={color}
+            fill={`url(#${gradId})`}
+            strokeWidth={2}
+            isAnimationActive={false} // disable Recharts animation to prevent flicker
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+});
+
 // Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyAXHnvNZkb00PXbG5JidbD4PbRgf7l6Lgg",
@@ -68,76 +144,6 @@ const App = () => {
 
     return () => unsubscribe();
   }, []);
-
-  const PowerCard = ({ title, value, unit, icon, color, description }) => (
-    <div className={`power-card ${color}`}>
-      <div className="power-card-header">
-        <div className="power-icon">{icon}</div>
-        <div className="power-card-info">
-          <h3>{title}</h3>
-          <p className="power-description">{description}</p>
-        </div>
-      </div>
-      <div className="power-card-body">
-        <div className="power-value">
-          {value}
-          <span className="power-unit">{unit}</span>
-        </div>
-      </div>
-      <div className="power-card-wave"></div>
-    </div>
-  );
-
-  const MetricChart = ({ data, title, color, dataKey = "value", unit = "" }) => (
-    <div className="metric-chart">
-      <div className="chart-header">
-        <h3>{title}</h3>
-        <span className="chart-current-value">
-          {data.length > 0 ? data[data.length - 1].value.toFixed(4) : '0'} {unit}
-        </span>
-      </div>
-      <ResponsiveContainer width="100%" height={180}>
-        <AreaChart data={data}>
-          <defs>
-            <linearGradient id={`grad-${color}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={color} stopOpacity={0.9}/>
-              <stop offset="95%" stopColor={color} stopOpacity={0.1}/>
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-          <XAxis 
-            dataKey="time" 
-            stroke="rgba(255,255,255,0.5)" 
-            fontSize={9}
-            tick={{ fill: 'rgba(255,255,255,0.6)' }}
-          />
-          <YAxis 
-            stroke="rgba(255,255,255,0.5)" 
-            fontSize={9}
-            tick={{ fill: 'rgba(255,255,255,0.6)' }}
-            width={45}
-          />
-          <Tooltip 
-            contentStyle={{ 
-              backgroundColor: 'rgba(0,0,0,0.9)', 
-              border: `1px solid ${color}`, 
-              borderRadius: '8px',
-              color: '#fff',
-              fontSize: '12px'
-            }}
-            labelStyle={{ color: color }}
-          />
-          <Area 
-            type="monotone" 
-            dataKey={dataKey} 
-            stroke={color} 
-            fill={`url(#grad-${color})`}
-            strokeWidth={2}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
 
   const getQualityColor = () => {
     switch(powerQuality) {
@@ -222,30 +228,7 @@ const App = () => {
           />
         </section>
 
-        {/* Statistics Summary */}
-        <section className="stats-summary">
-          <div className="stat-box">
-            <div className="stat-icon">⚡</div>
-            <div className="stat-content">
-              <h4>Reactive Power</h4>
-              <p className="stat-value">{(Math.sqrt(Math.pow(data.S, 2) - Math.pow(data.P, 2))).toFixed(5)} VAR</p>
-            </div>
-          </div>
-          <div className="stat-box">
-            <div className="stat-icon">📈</div>
-            <div className="stat-content">
-              <h4>Efficiency</h4>
-              <p className="stat-value">{(data.PF * 100).toFixed(2)}%</p>
-            </div>
-          </div>
-          <div className="stat-box">
-            <div className="stat-icon">⚠️</div>
-            <div className="stat-content">
-              <h4>Power Loss</h4>
-              <p className="stat-value">{((1 - data.PF) * 100).toFixed(2)}%</p>
-            </div>
-          </div>
-        </section>
+       
 
         {/* Real-time Charts */}
         <section className="charts-section">
